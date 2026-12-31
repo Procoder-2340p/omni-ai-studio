@@ -1,18 +1,64 @@
-// Serverless Multi-Model Chat Endpoint with Automatic 429 Failover
-// Supports: Google Gemini (1M context + Vision), Groq (Ultra-fast), OpenRouter (Free router)
+// Onexal Ai v2 — Multi-Provider Serverless Chat Engine with Automatic Failover
+// Supports: Google Gemini, Groq, OpenRouter, Mistral, Cerebras, SambaNova, GitHub Models
 
 const DEFAULT_SYSTEM =
   process.env.SYSTEM_PROMPT ||
-  "You are OmniAI, a sharp, creative, and helpful AI assistant. Help users brainstorm ideas, write code, analyze large documents, and solve problems clearly with clean Markdown formatting.";
+  "You are Onexal Ai, a sharp, creative, and helpful AI assistant. Give clear, well-structured answers using clean Markdown formatting.";
 
 const MODEL_REGISTRY = {
-  "gemini-3.8-flash": { provider: "gemini", apiModel: "gemini-3.8-flash", label: "Gemini 3.8 Flash (1M)" },
-  "gemini-3.5-flash-lite": { provider: "gemini", apiModel: "gemini-3.5-flash-lite", label: "Gemini 3.5 Flash-Lite (1M)" },
+  // Google AI Studio (Free — 1M Context + Vision)
+  "gemini-3.8-flash": { provider: "gemini", apiModel: "gemini-3.8-flash", label: "Gemini 3.8 Flash · 1M" },
+  "gemini-3.6-flash": { provider: "gemini", apiModel: "gemini-3.6-flash", label: "Gemini 3.6 Flash · 1M" },
+  "gemini-3.5-flash-lite": { provider: "gemini", apiModel: "gemini-3.5-flash-lite", label: "Gemini 3.5 Flash-Lite" },
+
+  // Groq (Free — Ultra-Fast LPU)
   "groq-gpt-oss-120b": { provider: "groq", apiModel: "openai/gpt-oss-120b", label: "Groq GPT-OSS 120B" },
+  "groq-gpt-oss-20b": { provider: "groq", apiModel: "openai/gpt-oss-20b", label: "Groq GPT-OSS 20B" },
   "groq-llama-3.3-70b": { provider: "groq", apiModel: "llama-3.3-70b-versatile", label: "Groq Llama 3.3 70B" },
-  "groq-llama-3.1-8b": { provider: "groq", apiModel: "llama-3.1-8b-instant", label: "Groq Llama 3.1 8B" },
+
+  // Mistral AI (Free Tier — Great for writing & coding)
+  "mistral-small": { provider: "mistral", apiModel: "mistral-small-latest", label: "Mistral Small" },
+  "mistral-codestral": { provider: "mistral", apiModel: "codestral-latest", label: "Mistral Codestral" },
+
+  // Cerebras (Free — Extreme speed, up to 1M tokens/day)
+  "cerebras-gpt-oss-120b": { provider: "cerebras", apiModel: "gpt-oss-120b", label: "Cerebras GPT-OSS 120B" },
+  "cerebras-llama-3.3-70b": { provider: "cerebras", apiModel: "llama-3.3-70b", label: "Cerebras Llama 3.3 70B" },
+
+  // SambaNova (Free — High-speed open weights)
+  "sambanova-llama-3.3-70b": { provider: "sambanova", apiModel: "Meta-Llama-3.3-70B-Instruct", label: "SambaNova Llama 3.3 70B" },
+
+  // GitHub Models (Free with GitHub Personal Access Token)
+  "github-gpt-4o-mini": { provider: "github", apiModel: "gpt-4o-mini", label: "GitHub GPT-4o Mini" },
+
+  // OpenRouter (Free Auto-Router across 20+ free open models)
   "openrouter-free": { provider: "openrouter", apiModel: "openrouter/free", label: "OpenRouter Auto-Free" }
 };
+
+const OPENAI_ENDPOINTS = {
+  groq: "https://api.groq.com/openai/v1/chat/completions",
+  mistral: "https://api.mistral.ai/v1/chat/completions",
+  cerebras: "https://api.cerebras.ai/v1/chat/completions",
+  sambanova: "https://api.sambanova.ai/v1/chat/completions",
+  github: "https://models.inference.ai.azure.com/chat/completions",
+  openrouter: "https://openrouter.ai/api/v1/chat/completions"
+};
+
+const ENV_KEY_MAP = {
+  gemini: "GEMINI_API_KEY",
+  groq: "GROQ_API_KEY",
+  mistral: "MISTRAL_API_KEY",
+  cerebras: "CEREBRAS_API_KEY",
+  sambanova: "SAMBANOVA_API_KEY",
+  github: "GITHUB_TOKEN",
+  openrouter: "OPENROUTER_API_KEY"
+};
+
+function getKey(provider, clientKeys = {}) {
+  const envVar = ENV_KEY_MAP[provider];
+  const fromEnv = envVar ? (process.env[envVar] || "").trim() : "";
+  const fromClient = (clientKeys[provider] || "").trim();
+  return fromEnv || fromClient;
+}
 
 async function callGemini({ apiKey, apiModel, messages, systemPrompt, attachments }) {
   const contents = [];
@@ -22,15 +68,11 @@ async function callGemini({ apiKey, apiModel, messages, systemPrompt, attachment
     const parts = [];
     if (m.content) parts.push({ text: m.content });
 
-    // Attach images/files only to the latest user message
     if (i === messages.length - 1 && m.role === "user" && Array.isArray(attachments)) {
       for (const att of attachments) {
         if (att.type === "image" && att.base64 && att.mimeType) {
           parts.push({
-            inlineData: {
-              mimeType: att.mimeType,
-              data: att.base64
-            }
+            inlineData: { mimeType: att.mimeType, data: att.base64 }
           });
         } else if (att.type === "text" && att.textContent) {
           parts.push({
@@ -76,13 +118,10 @@ async function callGemini({ apiKey, apiModel, messages, systemPrompt, attachment
     .trim();
 
   if (!text) {
-    throw new Error("Gemini returned an empty response (possibly filtered by safety settings).");
+    throw new Error("Gemini returned an empty response.");
   }
 
-  return {
-    reply: text,
-    usage: data?.usageMetadata || null
-  };
+  return { reply: text, usage: data?.usageMetadata || null };
 }
 
 async function callOpenAICompatible({ endpoint, apiKey, apiModel, messages, systemPrompt, attachments, extraHeaders = {} }) {
@@ -128,17 +167,7 @@ async function callOpenAICompatible({ endpoint, apiKey, apiModel, messages, syst
   const reply = data?.choices?.[0]?.message?.content?.trim();
   if (!reply) throw new Error("Provider returned an empty response.");
 
-  return {
-    reply,
-    usage: data?.usage || null
-  };
-}
-
-function getKey(provider, clientKeys = {}) {
-  if (provider === "gemini") return process.env.GEMINI_API_KEY || clientKeys.gemini || "";
-  if (provider === "groq") return process.env.GROQ_API_KEY || clientKeys.groq || "";
-  if (provider === "openrouter") return process.env.OPENROUTER_API_KEY || clientKeys.openrouter || "";
-  return "";
+  return { reply, usage: data?.usage || null };
 }
 
 async function runModel(modelId, { messages, systemPrompt, attachments, clientKeys }) {
@@ -147,13 +176,7 @@ async function runModel(modelId, { messages, systemPrompt, attachments, clientKe
 
   const apiKey = getKey(cfg.provider, clientKeys);
   if (!apiKey) {
-    const envName =
-      cfg.provider === "gemini"
-        ? "GEMINI_API_KEY"
-        : cfg.provider === "groq"
-        ? "GROQ_API_KEY"
-        : "OPENROUTER_API_KEY";
-    const err = new Error(`Missing ${envName}. Add it in Vercel Environment Variables or Settings.`);
+    const err = new Error(`Missing ${ENV_KEY_MAP[cfg.provider]}. Add it in Vercel Environment Variables or Settings.`);
     err.status = 401;
     throw err;
   }
@@ -161,27 +184,19 @@ async function runModel(modelId, { messages, systemPrompt, attachments, clientKe
   if (cfg.provider === "gemini") {
     return callGemini({ apiKey, apiModel: cfg.apiModel, messages, systemPrompt, attachments });
   }
-  if (cfg.provider === "groq") {
-    return callOpenAICompatible({
-      endpoint: "https://api.groq.com/openai/v1/chat/completions",
-      apiKey,
-      apiModel: cfg.apiModel,
-      messages,
-      systemPrompt,
-      attachments
-    });
-  }
+
+  const extraHeaders = cfg.provider === "openrouter"
+    ? { "HTTP-Referer": "https://onexal.vercel.app", "X-Title": "Onexal Ai" }
+    : {};
+
   return callOpenAICompatible({
-    endpoint: "https://openrouter.ai/api/v1/chat/completions",
+    endpoint: OPENAI_ENDPOINTS[cfg.provider],
     apiKey,
     apiModel: cfg.apiModel,
     messages,
     systemPrompt,
     attachments,
-    extraHeaders: {
-      "HTTP-Referer": "https://omni-ai-studio.vercel.app",
-      "X-Title": "OmniAI Studio"
-    }
+    extraHeaders
   });
 }
 
@@ -212,7 +227,10 @@ export default async function handler(req, res) {
       "gemini-3.8-flash",
       "gemini-3.5-flash-lite",
       "groq-gpt-oss-120b",
-      "groq-llama-3.3-70b",
+      "cerebras-gpt-oss-120b",
+      "mistral-small",
+      "github-gpt-4o-mini",
+      "sambanova-llama-3.3-70b",
       "openrouter-free"
     ].filter((v, idx, arr) => arr.indexOf(v) === idx);
 
@@ -224,7 +242,6 @@ export default async function handler(req, res) {
       const cfg = MODEL_REGISTRY[candidateId];
       if (!cfg) continue;
 
-      // Skip unconfigured fallbacks silently (except the first explicitly selected model)
       if (i > 0 && !getKey(cfg.provider, clientKeys)) continue;
 
       try {
@@ -244,7 +261,6 @@ export default async function handler(req, res) {
         });
       } catch (err) {
         lastError = err;
-        // Only failover on rate limits (429), overload (503), or missing fallback key
         if (!autoFailover) break;
       }
     }
