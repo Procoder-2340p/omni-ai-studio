@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Onexal Ai</title>
+  <link id="dynamicFavicon" rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%234285f4'/%3E%3Cstop offset='55%25' stop-color='%239b72cb'/%3E%3Cstop offset='100%25' stop-color='%23d96570'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='%23131314'/%3E%3Cpath d='M32 10 L37.5 26.5 L54 32 L37.5 37.5 L32 54 L26.5 37.5 L10 32 L26.5 26.5 Z' fill='url(%23g)'/%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
   <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
@@ -775,6 +776,58 @@
       .sidebar.open { transform: translateX(0); }
       .sidebar.collapsed { width: 280px; padding: 14px 12px; }
     }
+
+    /* Compact One-Line Alert Banner */
+    .status-banner {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 9px 14px;
+      margin-bottom: 10px;
+      border-radius: 14px;
+      background: rgba(242, 139, 130, 0.12);
+      border: 1px solid rgba(242, 139, 130, 0.38);
+      color: var(--text);
+      font-size: 0.84rem;
+      line-height: 1.35;
+      animation: fadeUp 0.2s ease;
+    }
+    .status-banner.show { display: flex; }
+    .status-banner-left {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      min-width: 0;
+    }
+    .status-dot {
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: #f59e0b;
+      color: #131314;
+      font-weight: 700;
+      font-size: 0.78rem;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+    }
+    .status-banner-text {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .status-close {
+      background: none;
+      border: none;
+      color: var(--muted);
+      cursor: pointer;
+      font-size: 0.9rem;
+      padding: 2px 6px;
+      border-radius: 6px;
+      flex-shrink: 0;
+    }
+    .status-close:hover { color: var(--text); background: var(--surface-hover); }
   </style>
 </head>
 <body>
@@ -833,6 +886,13 @@
       <div class="messages" id="messages"></div>
 
       <div class="composer-outer">
+        <div class="status-banner" id="statusBanner" role="alert">
+          <div class="status-banner-left">
+            <span class="status-dot">!</span>
+            <span class="status-banner-text" id="statusBannerText"></span>
+          </div>
+          <button class="status-close" id="statusCloseBtn" title="Dismiss">✕</button>
+        </div>
         <div class="attachment-bar" id="attachmentBar"></div>
         <div class="composer-box">
           <textarea id="chatInput" rows="1" placeholder="Ask Onexal Ai..."></textarea>
@@ -982,7 +1042,7 @@
     // =========================================================================
     // PASTE YOUR EXISTING FIREBASE CONFIG BELOW (Copy from your old index.html)
     // =========================================================================
-    const FIREBASE_CONFIG = {
+const FIREBASE_CONFIG = {
   apiKey: "AIzaSyDyKCTO3fe3s_Cv8dv3D4xImTiwsPKXTgU",
   authDomain: "onexal-ai.firebaseapp.com",
   projectId: "onexal-ai",
@@ -1053,6 +1113,57 @@
         "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
       }[m]));
     }
+
+    // ---------- Dynamic Browser Tab Icon + Clean 1-Line Error Translator ----------
+    const NORMAL_FAVICON = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%234285f4'/%3E%3Cstop offset='55%25' stop-color='%239b72cb'/%3E%3Cstop offset='100%25' stop-color='%23d96570'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='%23131314'/%3E%3Cpath d='M32 10 L37.5 26.5 L54 32 L37.5 37.5 L32 54 L26.5 37.5 L10 32 L26.5 26.5 Z' fill='url(%23g)'/%3E%3C/svg%3E";
+    const ERROR_FAVICON = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23131314'/%3E%3Cpath d='M32 11 L55 51 L9 51 Z' fill='%23f59e0b'/%3E%3Crect x='29.5' y='25' width='5' height='14' rx='2.5' fill='%23131314'/%3E%3Ccircle cx='32' cy='45' r='3' fill='%23131314'/%3E%3C/svg%3E";
+
+    const faviconEl = document.getElementById("dynamicFavicon");
+    const statusBanner = document.getElementById("statusBanner");
+    const statusBannerText = document.getElementById("statusBannerText");
+
+    function formatFriendlyError(rawMsg) {
+      const msg = String(rawMsg || "").toLowerCase();
+      if (msg.includes("429") || msg.includes("quota") || msg.includes("rate limit") || msg.includes("resource_exhausted") || msg.includes("neurons")) {
+        return { short: "Limit reached", line: "Usage limit reached — switch to another model or try again in a minute." };
+      }
+      if (msg.includes("missing") || msg.includes("401") || msg.includes("api key") || msg.includes("unauthorized") || msg.includes("token")) {
+        return { short: "Model not set up", line: "This model isn't connected yet — choose another model from the menu." };
+      }
+      if (msg.includes("agent") || msg.includes("not supported") || msg.includes("not added") || msg.includes("unknown model")) {
+        return { short: "Mode unavailable", line: "This AI mode isn't added yet — switch to another model to continue." };
+      }
+      if (msg.includes("503") || msg.includes("500") || msg.includes("overloaded") || msg.includes("unavailable") || msg.includes("timeout")) {
+        return { short: "Server busy", line: "AI server is temporarily busy — please try again in a few seconds." };
+      }
+      if (msg.includes("failed to fetch") || msg.includes("network") || msg.includes("offline")) {
+        return { short: "Connection issue", line: "Connection interrupted — check your internet and try again." };
+      }
+      if (msg.includes("safety") || msg.includes("blocked") || msg.includes("filtered")) {
+        return { short: "Response filtered", line: "That request couldn't be answered — try rephrasing your prompt." };
+      }
+      return { short: "AI Notice", line: "Something went wrong — try switching models or sending again." };
+    }
+
+    function showAiAlert(rawMsg) {
+      const info = formatFriendlyError(rawMsg);
+      if (faviconEl) faviconEl.href = ERROR_FAVICON;
+      document.title = `⚠️ ${info.short} · Onexal Ai`;
+      if (statusBanner && statusBannerText) {
+        statusBannerText.textContent = info.line;
+        statusBanner.classList.add("show");
+      }
+      return info.line;
+    }
+
+    function clearAiAlert() {
+      if (faviconEl) faviconEl.href = NORMAL_FAVICON;
+      document.title = "Onexal Ai";
+      if (statusBanner) statusBanner.classList.remove("show");
+    }
+
+    const statusCloseBtn = document.getElementById("statusCloseBtn");
+    if (statusCloseBtn) statusCloseBtn.onclick = clearAiAlert;
 
     function getClientKeys() {
       const s = JSON.parse(localStorage.getItem("omni_settings_v1") || "{}");
@@ -1201,6 +1312,7 @@
     }
 
     function createNewChat() {
+      clearAiAlert();
       const chat = { id: "c_" + Date.now(), title: "New chat", messages: [], updatedAt: Date.now() };
       chats.unshift(chat);
       activeChatId = chat.id;
@@ -1377,6 +1489,7 @@
             imageUrl: data.imageUrl,
             modelLabel: data.providerUsed
           });
+          clearAiAlert();
           addToGallery(data.imageUrl, imgPrompt, data.providerUsed);
         } else {
           const apiMessages = chat.messages
@@ -1400,13 +1513,15 @@
           if (!resp.ok) throw new Error(data.error || "Chat request failed.");
 
           const label = data.failoverUsed ? `${data.modelLabel} (Auto-Failover)` : data.modelLabel;
+          clearAiAlert();
           chat.messages.push({ role: "assistant", content: data.reply, modelLabel: label });
         }
       } catch (err) {
+        const cleanLine = showAiAlert(err.message);
         chat.messages.push({
           role: "assistant",
-          content: `**Error:** ${err.message}\n\n*Add this provider's free API key in Vercel Environment Variables or click **⚙️ API Keys & Settings** in the sidebar.*`,
-          modelLabel: "System Notice"
+          content: `⚠️ ${cleanLine}`,
+          modelLabel: "Status"
         });
       } finally {
         pendingAttachments = [];
@@ -1503,10 +1618,12 @@
         });
         const data = await resp.json();
         if (!resp.ok) throw new Error(data.error || "Image generation failed.");
+        clearAiAlert();
         addToGallery(data.imageUrl, prompt, data.providerUsed);
         statusEl.textContent = `✅ Generated with ${data.providerUsed}`;
       } catch (err) {
-        statusEl.textContent = `❌ ${err.message}`;
+        const cleanLine = showAiAlert(err.message);
+        statusEl.textContent = `⚠️ ${cleanLine}`;
       } finally { btn.disabled = false; }
     };
 
@@ -1530,9 +1647,13 @@
         });
         const data = await resp.json();
         if (!resp.ok) throw new Error(data.error);
+        clearAiAlert();
         input.value = data.reply;
         statusEl.textContent = "✨ Prompt enhanced! Click Generate.";
-      } catch (err) { statusEl.textContent = `❌ ${err.message}`; }
+      } catch (err) {
+        const cleanLine = showAiAlert(err.message);
+        statusEl.textContent = `⚠️ ${cleanLine}`;
+      }
     };
 
     // ---------- Navigation, Sidebar Toggle, Theme & Settings ----------
